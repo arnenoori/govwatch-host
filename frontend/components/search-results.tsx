@@ -4,11 +4,6 @@ import { formatInline } from "@/components/format-answer"
 import type { SearchResponse, Source } from "@/lib/api"
 import { parseAnswer } from "@/lib/parse-answer"
 
-interface SearchResultsProps {
-  result: SearchResponse | null
-  isLoading: boolean
-}
-
 function Answer({ text }: { text: string }) {
   return (
     <div className="space-y-5 [overflow-wrap:anywhere]">
@@ -55,23 +50,7 @@ function SourceRow({ source }: { source: Source }) {
   )
 }
 
-export function SearchResults({ result, isLoading }: SearchResultsProps) {
-  if (isLoading) {
-    return (
-      <Card className="mt-6 w-full rounded-2xl border-muted bg-secondary/50">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-primary">Searching...</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="flex items-center justify-center p-4">
-            <div className="h-6 w-6 animate-spin rounded-full border-b-2 border-primary"></div>
-          </div>
-        </CardContent>
-      </Card>
-    )
-  }
-
-  if (!result) return null
+export function SearchResults({ result }: { result: SearchResponse }) {
   const sources = result.sources ?? []
 
   return (

@@ -2,13 +2,14 @@
 
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Shield } from "lucide-react"
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { SearchBox } from "@/components/search-box"
 import Link from "next/link"
 import { ButtonAbout } from "@/components/ui/button-about"
 import { SearchResults } from "@/components/search-results"
+import { SearchWaiting } from "@/components/search-waiting"
 import { SearchErrorNotice } from "@/components/search-error"
-import { searchContracts, SearchError, type SearchFailure, type SearchResponse } from "@/lib/api"
+import { searchContracts, SearchError, wakeServer, type SearchFailure, type SearchResponse } from "@/lib/api"
 
 // Uncomment these imports if you re-enable the stats cards
 // import { Button } from "@/components/ui/button"
@@ -31,6 +32,12 @@ export default function Home() {
   const [error, setError] = useState<SearchFailure | null>(null)
 
   const submitRef = useRef<HTMLButtonElement>(null)
+  const running = useRef<AbortController | null>(null)
+
+  useEffect(() => {
+    wakeServer()
+    return () => running.current?.abort()
+  }, [])
 
   const runSearch = async (question: string) => {
     const query = question.trim()
@@ -43,19 +50,27 @@ export default function Home() {
       return
     }
 
+    const search = new AbortController()
+    running.current = search
     setIsLoading(true)
     setError(null)
     try {
-      setResult(await searchContracts(query))
+      setResult(await searchContracts(query, search))
     } catch (err) {
-      setError(err instanceof SearchError ? err.failure : "unavailable")
+      if (err instanceof SearchError) setError(err.failure)
+      else if (!search.signal.aborted) setError("unavailable")
     } finally {
       setIsLoading(false)
     }
   }
 
+  // Cancel and "Try again" go away when pressed, so both hand their keyboard focus to the search button
+  const cancel = () => {
+    submitRef.current?.focus()
+    running.current?.abort()
+  }
+
   const retry = () => {
-    // "Try again" goes away, so hand its keyboard focus to the search button
     submitRef.current?.focus()
     setSearchValue(lastQuestion)
     runSearch(lastQuestion)
@@ -96,7 +111,8 @@ export default function Home() {
                 examples={EXAMPLE_QUESTIONS}
               />
               {error && <SearchErrorNotice failure={error} onRetry={retry} />}
-              <SearchResults result={result} isLoading={isLoading} />
+              {isLoading && <SearchWaiting onCancel={cancel} />}
+              {result && <SearchResults result={result} />}
             </div>
           </div>
         </section>
