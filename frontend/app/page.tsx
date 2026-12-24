@@ -1,114 +1,100 @@
 "use client"
 
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { Shield, AlertTriangle } from "lucide-react"
-import { useState, useEffect, useRef } from "react"
-import { PlaceholdersAndVanishInput } from "@/components/ui/placeholders-and-vanish-input"
-import Link from "next/link"
+import { ContractsTable } from "@/components/contracts-table"
+import { Shield } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
+import { SearchBox } from "@/components/search-box"
 import { ButtonAbout } from "@/components/ui/button-about"
 import { SearchResults } from "@/components/search-results"
-import { searchContractsStream } from "@/lib/api"
-import { ButtonSearch } from "@/components/ui/button-search"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { SearchWaiting } from "@/components/search-waiting"
+import { SearchErrorNotice } from "@/components/search-error"
+import { searchContracts, SearchError, wakeServer, type SearchFailure, type SearchResponse } from "@/lib/api"
 
 // Uncomment these imports if you re-enable the stats cards
 // import { Button } from "@/components/ui/button"
 // import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 // import { BarChart3, Building2, DollarSign, FileText } from "lucide-react"
 
+const EXAMPLE_QUESTIONS = [
+  "Show me contracts over $10M in California last year",
+  "Which contractors received the most funding in 2023?",
+  "Find missile defense systems contracts",
+  "Search for Navy contracts awarded to small businesses",
+  "Show me aircraft procurement contracts since 2020",
+]
+
+const SLOW_AFTER_MS = 5000
+
 export default function Home() {
   const [searchValue, setSearchValue] = useState("")
-  const [searchStream, setSearchStream] = useState<ReadableStream<Uint8Array> | null>(null)
+  const [result, setResult] = useState<SearchResponse | null>(null)
+  const [lastQuestion, setLastQuestion] = useState("")
   const [isLoading, setIsLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const inputRef = useRef<HTMLInputElement>(null)
+  const [isSlow, setIsSlow] = useState(false)
+  const [wasCancelled, setWasCancelled] = useState(false)
+  const [error, setError] = useState<SearchFailure | null>(null)
 
-  // DoD contracts-related placeholders
-  const contractPlaceholders = [
-    "Show me contracts over $10M in California last year",
-    "Which contractors received the most funding in 2023?",
-    "Find missile defense systems contracts",
-    "Search for Navy contracts awarded to small businesses",
-    "Show me aircraft procurement contracts since 2020"
-  ]
+  const submitRef = useRef<HTMLButtonElement>(null)
+  const running = useRef<AbortController | null>(null)
 
-  const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setSearchValue(e.target.value)
-  }
+  useEffect(() => {
+    wakeServer()
+    return () => running.current?.abort()
+  }, [])
 
-  const handleSearchSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault()
-    
-    if (!searchValue.trim()) return
-    
+  const runSearch = async (question: string) => {
+    const query = question.trim()
+    if (!query) return
+
+    setLastQuestion(query)
+    setResult(null)
+    setWasCancelled(false)
+    if (query.length < 3 || query.length > 500) {
+      setError("badQuestion")
+      return
+    }
+
+    const search = new AbortController()
+    running.current = search
     setIsLoading(true)
     setError(null)
-    setSearchStream(null)
-    
+    setIsSlow(false)
+    const slowTimer = setTimeout(() => setIsSlow(true), SLOW_AFTER_MS)
     try {
-      console.log("Attempting search with query:", searchValue);
-      const stream = await searchContractsStream(searchValue);
-      setSearchStream(stream);
+      setResult(await searchContracts(query, search))
     } catch (err) {
-      console.error("Search failed:", err);
-      
-      // Show a more specific and user-friendly error message
-      if (err instanceof Error) {
-        setError(err.message);
-      } else {
-        setError("An unknown error occurred while searching");
-      }
+      if (err instanceof SearchError) setError(err.failure)
+      else if (!search.signal.aborted) setError("unavailable")
     } finally {
+      clearTimeout(slowTimer)
       setIsLoading(false)
     }
   }
 
-  // Custom search input with button
-  const SearchInput = () => {
-    // Maintain focus after re-render
-    useEffect(() => {
-      // Don't auto-focus on initial render
-      if (searchValue && inputRef.current) {
-        inputRef.current.focus()
-      }
-    }, [])
-
-    return (
-      <form onSubmit={handleSearchSubmit} className="relative flex w-full max-w-2xl">
-        <div className="flex w-full items-center gap-2">
-          <input
-            ref={inputRef}
-            type="text"
-            value={searchValue}
-            onChange={handleSearchChange}
-            placeholder={contractPlaceholders[0]}
-            className="h-12 w-full rounded-full border border-muted bg-secondary/50 px-4 text-lg text-foreground placeholder:text-muted-foreground/70 focus:outline-none focus:ring-2 focus:ring-primary/20"
-            autoComplete="off"
-          />
-          <ButtonSearch isLoading={isLoading} />
-        </div>
-      </form>
-    )
+  // Cancel and "Try again" go away when pressed, so both hand their keyboard focus to the search button
+  const cancel = () => {
+    submitRef.current?.focus()
+    running.current?.abort()
+    setWasCancelled(true)
   }
 
-  // Network status warning
-  const NetworkWarning = () => {
-    if (!error || !error.includes("connect")) return null;
-    
-    return (
-      <Card className="bg-amber-500/10 border-amber-500/30 rounded-2xl mt-4 w-full">
-        <CardHeader className="pb-2 flex flex-row items-center gap-2">
-          <AlertTriangle className="h-5 w-5 text-amber-500" />
-          <CardTitle className="text-amber-500 text-sm">Connection Issue</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <p className="text-sm text-amber-400/90">
-            There seems to be an issue connecting to the backend service. The service might be temporarily unavailable, CORS policies might be blocking the request, or there could be network connectivity issues.
-          </p>
-        </CardContent>
-      </Card>
-    );
-  };
+  const retry = () => {
+    submitRef.current?.focus()
+    // Ask what the box says now: it may have been edited since the error
+    runSearch(searchValue.trim() || lastQuestion)
+  }
+
+  const sourceCount = result?.sources?.length ?? 0
+  const waitingText = isSlow
+    ? "The search server may be starting up. That can take a minute or two."
+    : "Reading the announcements"
+  const status = isLoading
+    ? waitingText
+    : result
+      ? `Answer ready, ${sourceCount} ${sourceCount === 1 ? "source" : "sources"}`
+      : wasCancelled
+        ? "Search cancelled"
+        : ""
 
   return (
     <div className="flex min-h-screen flex-col bg-background hero-pattern">
@@ -119,9 +105,7 @@ export default function Home() {
             <span className="text-xl font-bold glow text-primary">GovWatch</span>
           </div>
           <nav className="flex gap-6">
-            <Link href="/about">
-              <ButtonAbout />
-            </Link>
+            <ButtonAbout href="/about" label="About" />
           </nav>
         </div>
       </header>
@@ -136,27 +120,19 @@ export default function Home() {
               Ask questions in plain English about Department of Defense contracts and spending
             </p>
             <div className="flex flex-col items-start">
-              {/* Use either the animated placeholders or the custom search input */}
-              {searchStream || isLoading || error ? (
-                <SearchInput />
-              ) : (
-                <PlaceholdersAndVanishInput
-                  placeholders={contractPlaceholders}
-                  onChange={handleSearchChange}
-                  onSubmit={handleSearchSubmit}
-                  containerClassName="w-full max-w-2xl" 
-                />
-              )}
-              
-              {/* Show network warning if there's a connection error */}
-              {error && error.includes("connect") && <NetworkWarning />}
-              
-              {/* Only show error in SearchResults if it's not a connection error */}
-              <SearchResults 
-                stream={searchStream}
+              <SearchBox
+                value={searchValue}
+                onChange={setSearchValue}
+                onSubmit={() => runSearch(searchValue)}
+                submitRef={submitRef}
                 isLoading={isLoading}
-                error={error && !error.includes("connect") ? error : null}
+                examples={EXAMPLE_QUESTIONS}
               />
+              {error && <SearchErrorNotice failure={error} onRetry={retry} />}
+              {/* Always on the page, so screen readers notice when its text changes */}
+              <p role="status" className="sr-only">{status}</p>
+              {isLoading && <SearchWaiting text={waitingText} onCancel={cancel} />}
+              {result && <SearchResults result={result} />}
             </div>
           </div>
         </section>
@@ -208,53 +184,7 @@ export default function Home() {
             </div>
             */}
 
-            <div className="mx-auto rounded-2xl border border-muted bg-secondary/30 overflow-hidden shadow-md card-glow">
-              <div className="border-b border-muted px-6 py-5 bg-secondary/60">
-                <h2 className="font-semibold text-primary text-xl">Recent Large Contracts</h2>
-              </div>
-              <Table className="border-collapse">
-                <TableHeader>
-                  <TableRow className="hover:bg-secondary/50">
-                    <TableHead className="text-muted-foreground font-medium py-4">Contractor</TableHead>
-                    <TableHead className="text-muted-foreground font-medium py-4">Description</TableHead>
-                    <TableHead className="text-muted-foreground font-medium py-4">Date</TableHead>
-                    <TableHead className="text-right text-muted-foreground font-medium py-4">Value</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  <TableRow className="hover:bg-secondary/50 border-t border-muted/20">
-                    <TableCell className="font-medium text-primary text-lg py-4">Lockheed Martin Corp.</TableCell>
-                    <TableCell className="text-foreground py-4">F-35 Lightning II Fighter Aircraft</TableCell>
-                    <TableCell className="text-muted-foreground py-4">2024-02-15</TableCell>
-                    <TableCell className="text-right font-bold text-primary py-4">$712M</TableCell>
-                  </TableRow>
-                  <TableRow className="hover:bg-secondary/50 border-t border-muted/20">
-                    <TableCell className="font-medium text-primary text-lg py-4">Boeing Defense</TableCell>
-                    <TableCell className="text-foreground py-4">CH-47F Chinook Helicopters</TableCell>
-                    <TableCell className="text-muted-foreground py-4">2024-02-12</TableCell>
-                    <TableCell className="text-right font-bold text-primary py-4">$543M</TableCell>
-                  </TableRow>
-                  <TableRow className="hover:bg-secondary/50 border-t border-muted/20">
-                    <TableCell className="font-medium text-primary text-lg py-4">Raytheon Technologies</TableCell>
-                    <TableCell className="text-foreground py-4">Missile Defense Systems</TableCell>
-                    <TableCell className="text-muted-foreground py-4">2024-02-10</TableCell>
-                    <TableCell className="text-right font-bold text-primary py-4">$489M</TableCell>
-                  </TableRow>
-                  <TableRow className="hover:bg-secondary/50 border-t border-muted/20">
-                    <TableCell className="font-medium text-primary text-lg py-4">General Dynamics</TableCell>
-                    <TableCell className="text-foreground py-4">Combat Vehicle Upgrades</TableCell>
-                    <TableCell className="text-muted-foreground py-4">2024-02-08</TableCell>
-                    <TableCell className="text-right font-bold text-primary py-4">$367M</TableCell>
-                  </TableRow>
-                  <TableRow className="hover:bg-secondary/50 border-t border-muted/20">
-                    <TableCell className="font-medium text-primary text-lg py-4">Northrop Grumman</TableCell>
-                    <TableCell className="text-foreground py-4">Surveillance Systems</TableCell>
-                    <TableCell className="text-muted-foreground py-4">2024-02-05</TableCell>
-                    <TableCell className="text-right font-bold text-primary py-4">$298M</TableCell>
-                  </TableRow>
-                </TableBody>
-              </Table>
-            </div>
+            <ContractsTable />
           </div>
         </section>
       </main>
