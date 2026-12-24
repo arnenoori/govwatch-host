@@ -27,11 +27,7 @@ npm install
 npm run dev
 ```
 
-It opens on http://localhost:3000 and searches the live backend. To use your own, put this in `frontend/.env.local`:
-
-```
-NEXT_PUBLIC_API_URL=http://localhost:8000
-```
+It opens on http://localhost:3000 and searches the live backend. To use your own, change `API_BASE_URL` at the top of `frontend/lib/api.ts` to `http://localhost:8000`, and leave that change out of your commit.
 
 ## Run the backend
 
