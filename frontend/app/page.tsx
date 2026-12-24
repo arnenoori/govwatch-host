@@ -1,6 +1,6 @@
 "use client"
 
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { ContractsTable } from "@/components/contracts-table"
 import { Shield } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { SearchBox } from "@/components/search-box"
@@ -164,53 +164,7 @@ export default function Home() {
             </div>
             */}
 
-            <div className="mx-auto rounded-2xl border border-muted bg-secondary/30 overflow-hidden shadow-md card-glow">
-              <div className="border-b border-muted px-6 py-5 bg-secondary/60">
-                <h2 className="font-semibold text-primary text-xl">Recent Large Contracts</h2>
-              </div>
-              <Table className="border-collapse">
-                <TableHeader>
-                  <TableRow className="hover:bg-secondary/50">
-                    <TableHead className="text-muted-foreground font-medium py-4">Contractor</TableHead>
-                    <TableHead className="text-muted-foreground font-medium py-4">Description</TableHead>
-                    <TableHead className="text-muted-foreground font-medium py-4">Date</TableHead>
-                    <TableHead className="text-right text-muted-foreground font-medium py-4">Value</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  <TableRow className="hover:bg-secondary/50 border-t border-muted/20">
-                    <TableCell className="font-medium text-primary text-lg py-4">Lockheed Martin Corp.</TableCell>
-                    <TableCell className="text-foreground py-4">F-35 Lightning II Fighter Aircraft</TableCell>
-                    <TableCell className="text-muted-foreground py-4">2024-02-15</TableCell>
-                    <TableCell className="text-right font-bold text-primary py-4">$712M</TableCell>
-                  </TableRow>
-                  <TableRow className="hover:bg-secondary/50 border-t border-muted/20">
-                    <TableCell className="font-medium text-primary text-lg py-4">Boeing Defense</TableCell>
-                    <TableCell className="text-foreground py-4">CH-47F Chinook Helicopters</TableCell>
-                    <TableCell className="text-muted-foreground py-4">2024-02-12</TableCell>
-                    <TableCell className="text-right font-bold text-primary py-4">$543M</TableCell>
-                  </TableRow>
-                  <TableRow className="hover:bg-secondary/50 border-t border-muted/20">
-                    <TableCell className="font-medium text-primary text-lg py-4">Raytheon Technologies</TableCell>
-                    <TableCell className="text-foreground py-4">Missile Defense Systems</TableCell>
-                    <TableCell className="text-muted-foreground py-4">2024-02-10</TableCell>
-                    <TableCell className="text-right font-bold text-primary py-4">$489M</TableCell>
-                  </TableRow>
-                  <TableRow className="hover:bg-secondary/50 border-t border-muted/20">
-                    <TableCell className="font-medium text-primary text-lg py-4">General Dynamics</TableCell>
-                    <TableCell className="text-foreground py-4">Combat Vehicle Upgrades</TableCell>
-                    <TableCell className="text-muted-foreground py-4">2024-02-08</TableCell>
-                    <TableCell className="text-right font-bold text-primary py-4">$367M</TableCell>
-                  </TableRow>
-                  <TableRow className="hover:bg-secondary/50 border-t border-muted/20">
-                    <TableCell className="font-medium text-primary text-lg py-4">Northrop Grumman</TableCell>
-                    <TableCell className="text-foreground py-4">Surveillance Systems</TableCell>
-                    <TableCell className="text-muted-foreground py-4">2024-02-05</TableCell>
-                    <TableCell className="text-right font-bold text-primary py-4">$298M</TableCell>
-                  </TableRow>
-                </TableBody>
-              </Table>
-            </div>
+            <ContractsTable />
           </div>
         </section>
       </main>
