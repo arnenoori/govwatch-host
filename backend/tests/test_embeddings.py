@@ -13,9 +13,11 @@ def test_an_empty_store_is_an_error_not_an_answer(monkeypatch):
     async def embed(text):
         return [0.1]
 
-    index = SimpleNamespace(query=lambda **kwargs: SimpleNamespace(matches=[]))
+    async def find(embedding, top_k):
+        return SimpleNamespace(matches=[])
+
     monkeypatch.setattr(embeddings, "generate_gemini_embedding", embed)
-    monkeypatch.setattr(embeddings, "initialize_pinecone", lambda: index)
+    monkeypatch.setattr(embeddings, "find_sections", find)
     with pytest.raises(RuntimeError, match="Nothing is stored"):
         asyncio.run(embeddings.search_with_gemini("navy"))
 
