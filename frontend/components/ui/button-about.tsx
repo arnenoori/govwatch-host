@@ -1,22 +1,19 @@
-import * as React from "react"
+import Link from "next/link"
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 
-interface ButtonAboutProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-    label?: string;
-    className?: string;
+interface ButtonAboutProps {
+    href: string;
+    label: string;
 }
 
-function ButtonAbout({ label = "About", className, ...props }: ButtonAboutProps) {
+function ButtonAbout({ href, label }: ButtonAboutProps) {
     return (
         <Button
             variant="ghost"
-            className={cn(
-                "group relative h-10 px-6 rounded-full overflow-hidden transition-all duration-500",
-                className
-            )}
-            {...props}
+            asChild
+            className="group relative h-11 px-6 rounded-full overflow-hidden"
         >
+            <Link href={href}>
             <div className="absolute inset-0 rounded-full p-[1px] bg-gradient-to-b from-[#4ade80] via-[#22c55e] to-[#16a34a]">
                 <div className="absolute inset-0 bg-[#0f172a] rounded-full opacity-90" />
             </div>
@@ -36,6 +33,7 @@ function ButtonAbout({ label = "About", className, ...props }: ButtonAboutProps)
             </div>
 
             <div className="absolute inset-[1px] opacity-0 transition-opacity duration-300 bg-gradient-to-r from-[#172033]/20 via-[#4ade80]/10 to-[#172033]/20 group-hover:opacity-100 rounded-full" />
+            </Link>
         </Button>
     );
 }
