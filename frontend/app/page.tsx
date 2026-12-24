@@ -2,19 +2,26 @@
 
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Shield } from "lucide-react"
-import { useState, useEffect, useRef } from "react"
-import { PlaceholdersAndVanishInput } from "@/components/ui/placeholders-and-vanish-input"
+import { useRef, useState } from "react"
+import { SearchBox } from "@/components/search-box"
 import Link from "next/link"
 import { ButtonAbout } from "@/components/ui/button-about"
 import { SearchResults } from "@/components/search-results"
 import { SearchErrorNotice } from "@/components/search-error"
 import { searchContractsStream, SearchError, type SearchFailure } from "@/lib/api"
-import { ButtonSearch } from "@/components/ui/button-search"
 
 // Uncomment these imports if you re-enable the stats cards
 // import { Button } from "@/components/ui/button"
 // import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 // import { BarChart3, Building2, DollarSign, FileText } from "lucide-react"
+
+const EXAMPLE_QUESTIONS = [
+  "Show me contracts over $10M in California last year",
+  "Which contractors received the most funding in 2023?",
+  "Find missile defense systems contracts",
+  "Search for Navy contracts awarded to small businesses",
+  "Show me aircraft procurement contracts since 2020",
+]
 
 export default function Home() {
   const [searchValue, setSearchValue] = useState("")
@@ -22,20 +29,8 @@ export default function Home() {
   const [lastQuestion, setLastQuestion] = useState("")
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<SearchFailure | null>(null)
-  const inputRef = useRef<HTMLInputElement>(null)
 
-  // DoD contracts-related placeholders
-  const contractPlaceholders = [
-    "Show me contracts over $10M in California last year",
-    "Which contractors received the most funding in 2023?",
-    "Find missile defense systems contracts",
-    "Search for Navy contracts awarded to small businesses",
-    "Show me aircraft procurement contracts since 2020"
-  ]
-
-  const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setSearchValue(e.target.value)
-  }
+  const submitRef = useRef<HTMLButtonElement>(null)
 
   const runSearch = async (question: string) => {
     const query = question.trim()
@@ -59,37 +54,11 @@ export default function Home() {
     }
   }
 
-  const handleSearchSubmit = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault()
-    runSearch(searchValue)
-  }
-
-  // Custom search input with button
-  const SearchInput = () => {
-    // Maintain focus after re-render
-    useEffect(() => {
-      // Don't auto-focus on initial render
-      if (searchValue && inputRef.current) {
-        inputRef.current.focus()
-      }
-    }, [])
-
-    return (
-      <form onSubmit={handleSearchSubmit} className="relative flex w-full max-w-2xl">
-        <div className="flex w-full items-center gap-2">
-          <input
-            ref={inputRef}
-            type="text"
-            value={searchValue}
-            onChange={handleSearchChange}
-            placeholder={contractPlaceholders[0]}
-            className="h-12 w-full rounded-full border border-muted bg-secondary/50 px-4 text-lg text-foreground placeholder:text-muted-foreground/70 focus:outline-none focus:ring-2 focus:ring-primary/20"
-            autoComplete="off"
-          />
-          <ButtonSearch isLoading={isLoading} />
-        </div>
-      </form>
-    )
+  const retry = () => {
+    // "Try again" goes away, so hand its keyboard focus to the search button
+    submitRef.current?.focus()
+    setSearchValue(lastQuestion)
+    runSearch(lastQuestion)
   }
 
   return (
@@ -118,19 +87,15 @@ export default function Home() {
               Ask questions in plain English about Department of Defense contracts and spending
             </p>
             <div className="flex flex-col items-start">
-              {/* Use either the animated placeholders or the custom search input */}
-              {searchStream || isLoading || error ? (
-                <SearchInput />
-              ) : (
-                <PlaceholdersAndVanishInput
-                  placeholders={contractPlaceholders}
-                  onChange={handleSearchChange}
-                  onSubmit={handleSearchSubmit}
-                  containerClassName="w-full max-w-2xl" 
-                />
-              )}
-              
-              {error && <SearchErrorNotice failure={error} onRetry={() => runSearch(lastQuestion)} />}
+              <SearchBox
+                value={searchValue}
+                onChange={setSearchValue}
+                onSubmit={() => runSearch(searchValue)}
+                submitRef={submitRef}
+                isLoading={isLoading}
+                examples={EXAMPLE_QUESTIONS}
+              />
+              {error && <SearchErrorNotice failure={error} onRetry={retry} />}
               {!error && <SearchResults stream={searchStream} isLoading={isLoading} />}
             </div>
           </div>
