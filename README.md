@@ -35,7 +35,7 @@ NEXT_PUBLIC_API_URL=http://localhost:8000
 
 ## Run the backend
 
-Needs Python 3.11 or later and [Poetry](https://python-poetry.org) 2.3 or later.
+Needs Python 3.11 or later and [Poetry](https://python-poetry.org) 2 or later.
 
 ```bash
 cd backend
