@@ -47,8 +47,9 @@ export async function searchContracts(query: string, search: AbortController): P
 
     const body: SearchResponse | null = await response.json().catch(() => null)
     signal.throwIfAborted()
-    if (typeof body?.answer !== "string") throw new SearchError("unavailable")
-    return body
+    if (!body || typeof body !== "object") throw new SearchError("unavailable")
+    // The server sends null when the model gives no answer. The sources still help.
+    return { ...body, answer: body.answer ?? "" }
   } finally {
     clearTimeout(timer)
   }

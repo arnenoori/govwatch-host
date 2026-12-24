@@ -17,9 +17,9 @@ function Answer({ text }: { text: string }) {
             ))}
           </ul>
         ) : block.type === "numbers" ? (
-          <ol key={i} start={block.start} className="list-decimal space-y-3 pl-6 leading-relaxed marker:text-muted-foreground">
+          <ol key={i} className="list-decimal space-y-3 pl-6 leading-relaxed marker:text-muted-foreground">
             {block.items.map((item, j) => (
-              <li key={j}>{formatInline(item)}</li>
+              <li key={j} value={item.number}>{formatInline(item.text)}</li>
             ))}
           </ol>
         ) : block.type === "heading" ? (
