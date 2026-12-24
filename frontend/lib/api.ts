@@ -1,12 +1,12 @@
 const API_BASE_URL = "https://govwatch.onrender.com"
 
-interface Source {
+export interface Source {
   contract_url?: string
   date?: string
   section?: string
 }
 
-interface SearchResponse {
+export interface SearchResponse {
   answer: string
   sources?: Source[]
 }
@@ -20,7 +20,7 @@ export class SearchError extends Error {
   }
 }
 
-async function requestSearch(query: string): Promise<SearchResponse> {
+export async function searchContracts(query: string): Promise<SearchResponse> {
   let response: Response
   try {
     response = await fetch(`${API_BASE_URL}/contracts/search?query=${encodeURIComponent(query)}`, { method: "POST" })
@@ -31,30 +31,8 @@ async function requestSearch(query: string): Promise<SearchResponse> {
   if (response.status === 429) throw new SearchError("tooMany")
   if (response.status === 400 || response.status === 422) throw new SearchError("badQuestion")
   if (!response.ok) throw new SearchError("unavailable")
-  try {
-    return (await response.json()) as SearchResponse
-  } catch {
-    throw new SearchError("unavailable")
-  }
-}
-
-// The answer and its sources, as the text stream SearchResults reads
-export async function searchContractsStream(query: string): Promise<ReadableStream<Uint8Array>> {
-  const { answer, sources: found } = await requestSearch(query)
-  const sources = found ?? []
-
-  let text = answer || "No answer provided"
-  if (sources.length > 0) {
-    text += "\n\n--- Sources ---\n"
-    sources.forEach((source, index) => {
-      text += `\n${index + 1}. ${source.contract_url || "Unknown source"} (${source.date || "Unknown date"})`
-      if (source.section) text += ` - ${source.section}`
-    })
-  }
-
-  const { readable, writable } = new TransformStream()
-  const writer = writable.getWriter()
-  writer.write(new TextEncoder().encode(text))
-  writer.close()
-  return readable
+  const body: SearchResponse | null = await response.json().catch(() => null)
+  if (!body || typeof body !== "object") throw new SearchError("unavailable")
+  // The server sends null when the model gives no answer. The sources still help.
+  return { ...body, answer: body.answer ?? "" }
 }
