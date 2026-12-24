@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { AlertCircle, Loader2, ExternalLink, Calendar, FileText, Tag } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
+import { formatInline } from "@/components/format-answer"
 
 interface SearchResultsProps {
   stream: ReadableStream<Uint8Array> | null
@@ -119,14 +120,7 @@ export function SearchResults({ stream, isLoading, error }: SearchResultsProps) 
               <ul key={idx} className="space-y-4 list-none">
                 {items.map((item, itemIdx) => (
                   <li key={itemIdx} className="pl-4 border-l-2 border-primary/20 py-2 hover:border-primary/50 transition-colors">
-                    <div dangerouslySetInnerHTML={{ 
-                      __html: item
-                        .replace(/\*\*([^*]+)\*\*/g, '<span class="font-semibold text-primary">$1</span>')
-                        .replace(/\$[\d,]+(\.\d+)?[MBK]?/g, '<span class="text-emerald-500 font-medium">$&</span>')
-                        .replace(/\b\d{4}-\d{2}-\d{2}\b/g, '<span class="text-blue-400">$&</span>')
-                        .replace(/"text-green-400 font-bold">/g, '"text-emerald-500 font-medium">')
-                        .replace(/"text-blue-400">/g, '"text-blue-400">')
-                    }} />
+                    <div>{formatInline(item)}</div>
                   </li>
                 ))}
               </ul>
@@ -134,14 +128,7 @@ export function SearchResults({ stream, isLoading, error }: SearchResultsProps) 
           } else {
             // Regular paragraph
             return (
-              <p key={idx} className="leading-relaxed text-foreground/90" dangerouslySetInnerHTML={{ 
-                __html: paragraph
-                  .replace(/\*\*([^*]+)\*\*/g, '<span class="font-semibold text-primary">$1</span>')
-                  .replace(/\$[\d,]+(\.\d+)?[MBK]?/g, '<span class="text-emerald-500 font-medium">$&</span>')
-                  .replace(/\b\d{4}-\d{2}-\d{2}\b/g, '<span class="text-blue-400">$&</span>')
-                  .replace(/"text-green-400 font-bold">/g, '"text-emerald-500 font-medium">')
-                  .replace(/"text-blue-400">/g, '"text-blue-400">')
-              }} />
+              <p key={idx} className="leading-relaxed text-foreground/90">{formatInline(paragraph)}</p>
             );
           }
         })}
