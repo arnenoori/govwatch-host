@@ -12,9 +12,9 @@ const MESSAGES: Record<SearchFailure, string> = {
 
 export function SearchErrorNotice({ failure, onRetry }: { failure: SearchFailure; onRetry: () => void }) {
   return (
-    <div role="alert" className="mt-4 flex w-full max-w-2xl flex-wrap items-center gap-x-4 gap-y-2 px-4 text-sm">
-      <p className="flex min-w-0 flex-1 basis-60 items-start gap-2 text-foreground">
-        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" aria-hidden />
+    <div role="alert" className="mt-4 flex flex-wrap items-center gap-x-4 px-1 text-sm">
+      <p className="flex min-w-0 flex-1 basis-60 items-start gap-2">
+        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" aria-hidden />
         {MESSAGES[failure]}
       </p>
       {/* Asking the same thing again cannot fix a question that is too short or too long */}
