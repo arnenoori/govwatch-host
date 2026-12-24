@@ -1,16 +1,11 @@
 from fastapi import APIRouter, HTTPException, Request
-from typing import List, Dict, Any
 from datetime import date, timedelta
 import requests
-import re
 from bs4 import BeautifulSoup
 import logging
 from app.services.scraper import ContractScraper, REQUEST_TIMEOUT_SECONDS
 from app.services.embeddings import generate_embeddings, search_with_gemini, split_text
 from app.services.rate_limit import RateLimiter, client_address
-
-# Optional: Import your vector embedding service
-# from app.services.embeddings import generate_embeddings
 
 router = APIRouter(
     prefix="/contracts",

@@ -1,48 +1,25 @@
 # GovWatch
 
-GovWatch is a modern web application that brings transparency to government contract spending through AI-powered search and data visualization.
+Ask plain questions about the Department of Defense's daily contract announcements. The answer links back to the announcements it came from.
 
-![GovWatch Logo](frontend/public/logo.png)
+Live at [govwatch.vercel.app](https://govwatch.vercel.app).
 
-## Project Overview
+## How it works
 
-GovWatch makes government contract data accessible to everyone through:
+1. A scraper reads the announcement pages on defense.gov and splits each day into its branch sections (Navy, Army and so on).
+2. Gemini turns each section into a vector, and Pinecone stores it with the date, the link and the first 1,000 characters.
+3. A question becomes a vector too. The five closest sections go to Gemini, which answers from those alone.
 
-- **Natural Language Search**: Ask questions in plain English about government contracts
-- **Automated Data Collection**: Regular scraping of defense.gov contract announcements
-- **AI-Powered Analysis**: Vector embeddings and semantic search to find relevant contracts
-- **User-Friendly Interface**: Clean, responsive design that works on all devices
+The scraper runs when someone runs it. Nothing in this repo schedules it.
 
-## Repository Structure
+| Folder | What it is |
+|---|---|
+| `frontend/` | The site: Next.js and Tailwind, on Vercel |
+| `backend/` | Search and scraper: FastAPI, on Render |
 
-This monorepo contains both the frontend and backend components:
+## Run the frontend
 
-```
-govwatch/
-├── frontend/           # Next.js frontend application
-│   ├── app/            # Pages and layouts
-│   ├── components/     # Reusable UI components
-│   └── ...
-├── backend/            # FastAPI backend application
-│   ├── app/            # API code
-│   │   ├── routes/     # API endpoints
-│   │   ├── services/   # Business logic
-│   │   └── ...
-│   └── ...
-└── ...
-```
-
-## Getting Started
-
-### Prerequisites
-
-- Node.js 18.x+ (frontend)
-- Python 3.11+ (backend)
-- Poetry (Python dependency management)
-- Pinecone account (vector database)
-- Google Gemini API key
-
-### Running the Frontend
+Needs Node.js 22.
 
 ```bash
 cd frontend
@@ -50,9 +27,15 @@ npm install
 npm run dev
 ```
 
-The frontend will be available at http://localhost:3000
+It opens on http://localhost:3000 and searches the live backend. To use your own, put this in `frontend/.env.local`:
 
-### Running the Backend
+```
+NEXT_PUBLIC_API_URL=http://localhost:8000
+```
+
+## Run the backend
+
+Needs Python 3.11 or later and [Poetry](https://python-poetry.org) 2.3 or later.
 
 ```bash
 cd backend
@@ -60,63 +43,38 @@ poetry install
 poetry run start
 ```
 
-The backend API will be available at http://localhost:8000
+It runs on http://localhost:8000. Settings go in `backend/.env`:
 
-## Environment Setup
+| Name | For |
+|---|---|
+| `PINECONE_API_KEY` | Stored sections. The index is called `govwatch`. |
+| `GEMINI_API_KEY` | Vectors and answers |
+| `FRONTEND_URL` | The one site allowed to call the backend from a browser. Set it to `http://localhost:3000` for local work. |
 
-### Frontend Environment
+Without the keys the server still starts, but searches fail.
 
-Create a `.env.local` file in the frontend directory:
+`POST /contracts/search?query=...` takes a question of 3 to 500 characters. It allows 10 searches a minute per address and 60 in total.
 
+## Fetch contracts
+
+The last week:
+
+```bash
+poetry run python -m app.services.run_embeddings
 ```
-NEXT_PUBLIC_API_URL=http://localhost:8000
+
+A longer range, or everything again after changing the embedding model in `backend/app/config.py`. The dry run needs no keys and shows whether the site can be read. Both end with a list of any page they could not make sense of:
+
+```bash
+poetry run python -m app.services.backfill --from 2025-02-01 --dry-run
+poetry run python -m app.services.backfill --from 2025-02-01
 ```
 
-### Backend Environment
+## Checks
 
-Create a `.env` file in the backend directory:
+`.github/workflows/checks.yml` runs these on every pull request:
 
+```bash
+cd frontend && npm run lint && npm test && npm run build
+cd backend && poetry run pytest
 ```
-PINECONE_API_KEY=your_pinecone_api_key
-GEMINI_API_KEY=your_gemini_api_key
-```
-
-## Deployment
-
-- **Frontend**: Deployed on Vercel
-- **Backend**: Deployed on Render.com
-
-## Architecture
-
-GovWatch uses a modern architecture:
-
-1. **Data Collection**:
-   - Python scraper collects contract data from defense.gov
-   - Data is processed and structured
-
-2. **Vector Embeddings**:
-   - Contract text is converted to vector embeddings using Google's Gemini API
-   - Embeddings are stored in Pinecone vector database
-
-3. **Search API**:
-   - FastAPI backend provides endpoints for searching contracts
-   - User queries are converted to embeddings and compared with stored contract embeddings
-
-4. **Frontend**:
-   - Next.js application provides a user-friendly interface
-   - Communicates with the backend API to retrieve search results
-
-## Contributing
-
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Submit a pull request
-
-## License
-
-This project is licensed under the MIT License - see the LICENSE file for details.
-
-## Contact
-
-For questions or feedback, please open an issue on this repository.
