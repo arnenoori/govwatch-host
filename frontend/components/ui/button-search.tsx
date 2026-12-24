@@ -7,6 +7,7 @@ interface ButtonSearchProps extends React.ButtonHTMLAttributes<HTMLButtonElement
     label?: string;
     className?: string;
     isLoading?: boolean;
+    ref?: React.Ref<HTMLButtonElement>;
 }
 
 function ButtonSearch({ label = "Search", className, isLoading = false, ...props }: ButtonSearchProps) {
@@ -15,10 +16,11 @@ function ButtonSearch({ label = "Search", className, isLoading = false, ...props
             type="submit"
             variant="ghost"
             className={cn(
-                "group relative h-12 px-8 rounded-full overflow-hidden transition-all duration-500",
+                "group relative h-12 px-8 rounded-full overflow-hidden transition-all duration-500 aria-disabled:opacity-50",
                 className
             )}
-            disabled={isLoading}
+            // Not `disabled`, which would drop keyboard focus. The form ignores a second submit.
+            aria-disabled={isLoading}
             {...props}
         >
             <div className="absolute inset-0 rounded-full p-[1px] bg-gradient-to-b from-[#4ade80] via-[#22c55e] to-[#16a34a]">
