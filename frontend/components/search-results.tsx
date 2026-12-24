@@ -1,140 +1,64 @@
-"use client"
-
-import { useEffect, useState } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Loader2, ExternalLink, Calendar, FileText, Tag } from "lucide-react"
-import { Badge } from "@/components/ui/badge"
+import { ExternalLink, FileText } from "lucide-react"
 import { formatInline } from "@/components/format-answer"
+import type { SearchResponse, Source } from "@/lib/api"
+import { parseAnswer } from "@/lib/parse-answer"
 
 interface SearchResultsProps {
-  stream: ReadableStream<Uint8Array> | null
+  result: SearchResponse | null
   isLoading: boolean
 }
 
-interface Source {
-  url: string;
-  date: string;
-  section: string;
+function Answer({ text }: { text: string }) {
+  return (
+    <div className="space-y-5 [overflow-wrap:anywhere]">
+      {parseAnswer(text).map((block, i) =>
+        block.type === "bullets" ? (
+          <ul key={i} className="space-y-3">
+            {block.items.map((item, j) => (
+              <li key={j} className="border-l-2 border-primary/20 py-1 pl-4 leading-relaxed">
+                {formatInline(item)}
+              </li>
+            ))}
+          </ul>
+        ) : block.type === "numbers" ? (
+          <ol key={i} start={block.start} className="list-decimal space-y-3 pl-6 leading-relaxed marker:text-muted-foreground">
+            {block.items.map((item, j) => (
+              <li key={j}>{formatInline(item)}</li>
+            ))}
+          </ol>
+        ) : block.type === "heading" ? (
+          <h3 key={i} className="font-semibold">{formatInline(block.text)}</h3>
+        ) : (
+          <p key={i} className="leading-relaxed text-foreground/90">{formatInline(block.text)}</p>
+        ),
+      )}
+    </div>
+  )
 }
 
-interface ParsedResult {
-  answer: string;
-  sources: Source[];
+function SourceRow({ source }: { source: Source }) {
+  const isLink = /^https?:\/\//.test(source.contract_url ?? "")
+  const row = (
+    <>
+      <span className="min-w-0 flex-1 text-foreground [overflow-wrap:anywhere]">{source.section || "Announcement"}</span>
+      <span className="shrink-0 tabular-nums text-muted-foreground">{source.date || "No date"}</span>
+      {isLink && <ExternalLink className="h-4 w-4 shrink-0 text-primary/70" aria-hidden />}
+    </>
+  )
+  const className = "flex min-h-11 items-center gap-4 py-2 text-sm"
+  if (!isLink) return <div className={className}>{row}</div>
+  return (
+    <a href={source.contract_url} target="_blank" rel="noopener noreferrer" className={`${className} hover:underline`}>
+      {row}
+    </a>
+  )
 }
 
-export function SearchResults({ stream, isLoading }: SearchResultsProps) {
-  const [streamedText, setStreamedText] = useState<string>("")
-  const [isProcessing, setIsProcessing] = useState<boolean>(false)
-  const [parsedResult, setParsedResult] = useState<ParsedResult | null>(null)
-
-  useEffect(() => {
-    if (!stream) return
-
-    setIsProcessing(true)
-    setStreamedText("")
-    setParsedResult(null)
-
-    const reader = stream.getReader()
-    const decoder = new TextDecoder()
-
-    async function readStream() {
-      try {
-        while (true) {
-          const { done, value } = await reader.read()
-          
-          if (done) {
-            setIsProcessing(false)
-            break
-          }
-          
-          const chunk = decoder.decode(value, { stream: true })
-          setStreamedText(prev => {
-            const newText = prev + chunk
-            // Parse the text as it comes in
-            parseStreamedText(newText)
-            return newText
-          })
-        }
-      } catch (error) {
-        console.error("Error reading stream:", error)
-        setIsProcessing(false)
-      }
-    }
-
-    readStream()
-
-    return () => {
-      reader.cancel().catch(console.error)
-    }
-  }, [stream])
-
-  // Function to parse the streamed text into structured data
-  const parseStreamedText = (text: string) => {
-    // Check if the text contains sources section
-    const sourcesSplit = text.split('--- Sources ---');
-    
-    if (sourcesSplit.length > 1) {
-      const answer = sourcesSplit[0].trim();
-      const sourcesText = sourcesSplit[1].trim();
-      
-      // Parse sources
-      const sourceLines = sourcesText.split('\n').filter(line => line.trim() !== '');
-      const sources: Source[] = [];
-      
-      sourceLines.forEach(line => {
-        // Extract URL, date, and section from source line
-        // Format: "1. https://www.defense.gov/News/Contracts/Contract/Article/4069639/ (2025-02-18) - NAVY"
-        const urlMatch = line.match(/https?:\/\/[^\s)]+/);
-        const dateMatch = line.match(/\(([^)]+)\)/);
-        const sectionMatch = line.match(/- ([^)]+)$/);
-        
-        if (urlMatch) {
-          sources.push({
-            url: urlMatch[0],
-            date: dateMatch ? dateMatch[1].trim() : '',
-            section: sectionMatch ? sectionMatch[1].trim() : ''
-          });
-        }
-      });
-      
-      setParsedResult({ answer, sources });
-    }
-  }
-
-  // Render the answer with formatting
-  const renderAnswer = (answer: string) => {
-    // Split by paragraphs
-    const paragraphs = answer.split('\n\n').filter(p => p.trim() !== '');
-    
+export function SearchResults({ result, isLoading }: SearchResultsProps) {
+  if (isLoading) {
     return (
-      <div className="space-y-5">
-        {paragraphs.map((paragraph, idx) => {
-          // Check if it's a bullet point list
-          if (paragraph.includes('* ')) {
-            const items = paragraph.split('* ').filter(item => item.trim() !== '');
-            return (
-              <ul key={idx} className="space-y-4 list-none">
-                {items.map((item, itemIdx) => (
-                  <li key={itemIdx} className="pl-4 border-l-2 border-primary/20 py-2 hover:border-primary/50 transition-colors">
-                    <div>{formatInline(item)}</div>
-                  </li>
-                ))}
-              </ul>
-            );
-          } else {
-            // Regular paragraph
-            return (
-              <p key={idx} className="leading-relaxed text-foreground/90">{formatInline(paragraph)}</p>
-            );
-          }
-        })}
-      </div>
-    );
-  }
-
-  if (isLoading && !isProcessing) {
-    return (
-      <Card className="bg-secondary/50 border-muted rounded-2xl mt-6">
+      <Card className="mt-6 w-full rounded-2xl border-muted bg-secondary/50">
         <CardHeader className="pb-2">
           <CardTitle className="text-primary">Searching...</CardTitle>
         </CardHeader>
@@ -147,73 +71,39 @@ export function SearchResults({ stream, isLoading }: SearchResultsProps) {
     )
   }
 
-  if (isProcessing || streamedText) {
-    return (
-      <div className="mt-6 space-y-5">
-        <Card className="bg-secondary/40 border-muted rounded-2xl shadow-md overflow-hidden">
-          <CardHeader className="pb-2 flex flex-row items-center justify-between bg-secondary/60 border-b border-muted/20">
-            <CardTitle className="text-primary flex items-center gap-2">
-              <FileText className="h-4 w-4" />
-              {isProcessing ? "Processing Results..." : "Search Results"}
-            </CardTitle>
-            {isProcessing && (
-              <Loader2 className="h-4 w-4 animate-spin text-primary" />
-            )}
+  if (!result) return null
+  const sources = result.sources ?? []
+
+  return (
+    <div className="mt-6 w-full space-y-5">
+      <Card className="overflow-hidden rounded-2xl border-muted bg-secondary/40 shadow-md">
+        <CardHeader className="border-b border-muted/20 bg-secondary/60 py-4">
+          <CardTitle className="flex items-center gap-2 text-xl text-primary">
+            <FileText className="h-4 w-4" aria-hidden />
+            Search results
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="pt-5">
+          <Answer text={result.answer || "No answer came back for this question."} />
+        </CardContent>
+      </Card>
+
+      {sources.length > 0 && (
+        <Card className="overflow-hidden rounded-2xl border-muted bg-secondary/40 shadow-md">
+          <CardHeader className="border-b border-muted/20 bg-secondary/60 py-4">
+            <CardTitle className="text-base text-primary">Sources</CardTitle>
           </CardHeader>
-          <CardContent className="pt-5">
-            {parsedResult ? (
-              renderAnswer(parsedResult.answer)
-            ) : (
-              <div className="whitespace-pre-wrap">{streamedText}</div>
-            )}
+          <CardContent className="py-2">
+            <ul className="divide-y divide-muted">
+              {sources.map((source, i) => (
+                <li key={i}>
+                  <SourceRow source={source} />
+                </li>
+              ))}
+            </ul>
           </CardContent>
         </Card>
-        
-        {parsedResult && parsedResult.sources.length > 0 && (
-          <Card className="bg-secondary/40 border-muted rounded-2xl shadow-md overflow-hidden">
-            <CardHeader className="pb-2 bg-secondary/60 border-b border-muted/20">
-              <CardTitle className="text-primary text-sm flex items-center gap-2">
-                <ExternalLink className="h-4 w-4" />
-                Sources
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="pt-4">
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {parsedResult.sources.map((source, idx) => (
-                  <a 
-                    key={idx} 
-                    href={source.url} 
-                    target="_blank" 
-                    rel="noopener noreferrer"
-                    className="flex flex-col p-3 rounded-lg bg-background/50 hover:bg-background transition-colors border border-muted/50 hover:border-primary/20 hover:shadow-sm"
-                  >
-                    <div className="flex items-center gap-2 mb-2">
-                      <span className="text-xs font-medium bg-primary/5 text-primary/80 px-2 py-0.5 rounded">
-                        {idx + 1}
-                      </span>
-                      {source.section && (
-                        <Badge variant="outline" className="text-xs text-muted-foreground">
-                          <Tag className="h-3 w-3 mr-1 opacity-70" />
-                          {source.section}
-                        </Badge>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                      <Calendar className="h-3 w-3 opacity-70" />
-                      <span>{source.date || "No date"}</span>
-                    </div>
-                    <div className="mt-1 text-xs text-primary/70 truncate hover:text-primary">
-                      {source.url.replace(/^https?:\/\//, '')}
-                    </div>
-                  </a>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-        )}
-      </div>
-    )
-  }
-
-  return null
-} 
+      )}
+    </div>
+  )
+}

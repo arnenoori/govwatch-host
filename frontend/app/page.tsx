@@ -8,7 +8,7 @@ import Link from "next/link"
 import { ButtonAbout } from "@/components/ui/button-about"
 import { SearchResults } from "@/components/search-results"
 import { SearchErrorNotice } from "@/components/search-error"
-import { searchContractsStream, SearchError, type SearchFailure } from "@/lib/api"
+import { searchContracts, SearchError, type SearchFailure, type SearchResponse } from "@/lib/api"
 
 // Uncomment these imports if you re-enable the stats cards
 // import { Button } from "@/components/ui/button"
@@ -25,7 +25,7 @@ const EXAMPLE_QUESTIONS = [
 
 export default function Home() {
   const [searchValue, setSearchValue] = useState("")
-  const [searchStream, setSearchStream] = useState<ReadableStream<Uint8Array> | null>(null)
+  const [result, setResult] = useState<SearchResponse | null>(null)
   const [lastQuestion, setLastQuestion] = useState("")
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<SearchFailure | null>(null)
@@ -37,7 +37,7 @@ export default function Home() {
     if (!query) return
 
     setLastQuestion(query)
-    setSearchStream(null)
+    setResult(null)
     if (query.length < 3 || query.length > 500) {
       setError("badQuestion")
       return
@@ -46,7 +46,7 @@ export default function Home() {
     setIsLoading(true)
     setError(null)
     try {
-      setSearchStream(await searchContractsStream(query))
+      setResult(await searchContracts(query))
     } catch (err) {
       setError(err instanceof SearchError ? err.failure : "unavailable")
     } finally {
@@ -96,7 +96,7 @@ export default function Home() {
                 examples={EXAMPLE_QUESTIONS}
               />
               {error && <SearchErrorNotice failure={error} onRetry={retry} />}
-              {!error && <SearchResults stream={searchStream} isLoading={isLoading} />}
+              <SearchResults result={result} isLoading={isLoading} />
             </div>
           </div>
         </section>
