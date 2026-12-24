@@ -1,6 +1,9 @@
+import re
 import requests
 from bs4 import BeautifulSoup
 from typing import Dict, List, Optional
+
+REQUEST_TIMEOUT_SECONDS = 30
 
 class ContractScraper:
     """
@@ -47,7 +50,7 @@ class ContractScraper:
         }
             
         try:
-            response = requests.get(self.url, headers=headers)
+            response = requests.get(self.url, headers=headers, timeout=REQUEST_TIMEOUT_SECONDS)
             if response.status_code != 200:
                 print(f"Failed to retrieve the webpage. Status code: {response.status_code}")
                 return False
@@ -76,7 +79,9 @@ class ContractScraper:
         # Convert date formats like "Contracts For Feb. 24, 2025" or "Contracts For March 14, 2025" to "2025-02-24"
         try:
             from datetime import datetime
-            date_str = title_text.replace("Contracts For ", "")
+            date_str = re.sub(r"^contracts for\s+", "", title_text, flags=re.IGNORECASE)
+            # The site shortens September to "Sept.", which strptime does not know
+            date_str = re.sub(r"^Sept\b\.?", "Sep.", date_str)
             
             # Try different date formats
             date_formats = [
@@ -123,11 +128,12 @@ class ContractScraper:
         # Loop through all <p> tags in the body
         for p in body_div.find_all('p'):
             # Check if the <p> tag is a section header (centered text with a <strong> tag)
-            if p.has_attr('style') and 'text-align: center' in p['style']:
+            if re.search(r'text-align:\s*center', p.get('style', '')):
                 strong_tag = p.find('strong')
                 if strong_tag:
                     current_section = strong_tag.get_text(strip=True)
-                    sections[current_section] = ""
+                    # The same heading can appear twice on a page, so keep what is there
+                    sections.setdefault(current_section, "")
             else:
                 # Add the paragraph text to the current section's content
                 if current_section:

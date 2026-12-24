@@ -1,12 +1,13 @@
-from fastapi import APIRouter, HTTPException, BackgroundTasks
+from fastapi import APIRouter, HTTPException, Request
 from typing import List, Dict, Any
 from datetime import datetime, timedelta
 import requests
 import re
 from bs4 import BeautifulSoup
 import logging
-from app.services.scraper import ContractScraper
+from app.services.scraper import ContractScraper, REQUEST_TIMEOUT_SECONDS
 from app.services.embeddings import generate_embeddings, search_with_gemini
+from app.services.rate_limit import RateLimiter, client_address
 
 # Optional: Import your vector embedding service
 # from app.services.embeddings import generate_embeddings
@@ -17,6 +18,13 @@ router = APIRouter(
 )
 
 logger = logging.getLogger(__name__)
+
+MIN_QUERY_LENGTH = 3
+MAX_QUERY_LENGTH = 500
+
+# Every search costs two Gemini calls
+per_address_limit = RateLimiter(limit=10, window_seconds=60)
+total_limit = RateLimiter(limit=60, window_seconds=60)
 
 async def process_contract_embeddings():
     """
@@ -47,7 +55,7 @@ async def process_contract_embeddings():
         }
         
         # Fetch the contracts listing page
-        response = requests.get(url, headers=headers)
+        response = requests.get(url, headers=headers, timeout=REQUEST_TIMEOUT_SECONDS)
         if response.status_code != 200:
             logger.error(f"Failed to retrieve contracts listing. Status code: {response.status_code}")
             return {"status": "error", "message": f"Failed to retrieve contracts listing. Status code: {response.status_code}"}
@@ -150,17 +158,8 @@ async def process_contract_embeddings():
         logger.error(error_msg)
         return {"status": "error", "message": error_msg}
 
-@router.get("/test/process-embeddings")
-async def test_process_embeddings():
-    """
-    Test endpoint for the process_contract_embeddings function
-    Remove this in production
-    """
-    result = await process_contract_embeddings()
-    return result
-
 @router.post("/search")
-async def search_contracts(query: str):
+async def search_contracts(query: str, request: Request):
     """
     Search for contracts using a natural language query
     
@@ -170,13 +169,21 @@ async def search_contracts(query: str):
     Returns:
         Dict: Response containing the answer and sources
     """
+    query = query.strip()
+    if len(query) < MIN_QUERY_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Ask a question of at least {MIN_QUERY_LENGTH} characters.")
+    if len(query) > MAX_QUERY_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Keep the question under {MAX_QUERY_LENGTH} characters.")
+
+    # Record only when both have room, so a busy minute does not use up a visitor's own searches
+    address = client_address(request)
+    if not per_address_limit.has_room(address) or not total_limit.has_room("all"):
+        raise HTTPException(status_code=429, detail="Too many searches in a short time. Wait a minute and try again.")
+    per_address_limit.record(address)
+    total_limit.record("all")
+
     try:
-        if not query or len(query.strip()) < 3:
-            raise HTTPException(status_code=400, detail="Query must be at least 3 characters long")
-        
-        result = await search_with_gemini(query)
-        return result
-    
-    except Exception as e:
-        logger.error(f"Error searching contracts: {str(e)}")
-        raise HTTPException(status_code=500, detail=str(e))
+        return await search_with_gemini(query)
+    except Exception:
+        logger.exception("Error searching contracts")
+        raise HTTPException(status_code=503, detail="Search is not available right now.")
