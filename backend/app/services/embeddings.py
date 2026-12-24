@@ -1,8 +1,18 @@
 import logging
 import json
+import re
+from functools import lru_cache
 from typing import Dict, List, Any, AsyncGenerator
 from pinecone.grpc import PineconeGRPC as Pinecone
-from app.config import PINECONE_API_KEY, GEMINI_API_KEY
+from app.config import (
+    ANSWER_MODEL,
+    EMBEDDING_DIMENSIONS,
+    EMBEDDING_MODEL,
+    GEMINI_API_KEY,
+    PINECONE_API_KEY,
+    PINECONE_INDEX,
+    PINECONE_NAMESPACE,
+)
 from google import genai
 from google.genai import types
 from fastapi.responses import StreamingResponse
@@ -10,20 +20,37 @@ from fastapi.responses import StreamingResponse
 # Set up logging
 logger = logging.getLogger(__name__)
 
-# Initialize Pinecone
-logger.info(f"Pinecone client version: {Pinecone.__module__}")
-pc = Pinecone(api_key=PINECONE_API_KEY)
-
-# Try with environment parameter if needed
-# pc = Pinecone(api_key=PINECONE_API_KEY, environment="gcp-starter")
-
-# Initialize Gemini client
-genai_client = genai.Client(api_key=GEMINI_API_KEY)
-
-# Constants
-INDEX_NAME = "govwatch"
-EMBEDDING_MODEL = "text-embedding-004"  # Gemini's embedding model
 BATCH_SIZE = 20  # Smaller batch size for Gemini API
+MAX_RECORD_CHARS = 24_000  # Gemini reads 8,192 tokens at a time
+UPSERT_TIMEOUT_SECONDS = 30
+
+# Created on first use, so a dry run and the tests need no keys
+@lru_cache
+def pinecone_client() -> Pinecone:
+    return Pinecone(api_key=PINECONE_API_KEY)
+
+@lru_cache
+def gemini_client() -> genai.Client:
+    return genai.Client(api_key=GEMINI_API_KEY)
+
+def query_text(query: str) -> str:
+    """The format gemini-embedding-2 expects for a search question"""
+    return f"task: search result | query: {query}"
+
+def document_text(title: str, text: str) -> str:
+    """The format gemini-embedding-2 expects for a text to be found"""
+    return f"title: {title} | text: {text}"
+
+def split_text(text: str) -> List[str]:
+    """Cut a long section between words, so none of it is lost to Gemini's limit"""
+    pieces = []
+    text = text.strip()
+    while len(text) > MAX_RECORD_CHARS:
+        cut = text.rfind(" ", 0, MAX_RECORD_CHARS)
+        cut = cut if cut > 0 else MAX_RECORD_CHARS
+        pieces.append(text[:cut])
+        text = text[cut:].strip()
+    return pieces + [text] if text else pieces
 
 def initialize_pinecone():
     """
@@ -32,20 +59,20 @@ def initialize_pinecone():
     try:
         # Debug logging
         logger.info(f"Initializing Pinecone with API key: {PINECONE_API_KEY[:5]}... (first 5 chars only)")
-        logger.info(f"Using index name: {INDEX_NAME}")
+        logger.info(f"Using index name: {PINECONE_INDEX}")
         
         # List available indexes
         try:
-            indexes = pc.list_indexes()
+            indexes = pinecone_client().list_indexes()
             logger.info(f"Available Pinecone indexes: {indexes}")
             
-            if INDEX_NAME not in [idx.name for idx in indexes]:
-                logger.warning(f"Index '{INDEX_NAME}' not found in available indexes!")
+            if PINECONE_INDEX not in [idx.name for idx in indexes]:
+                logger.warning(f"Index '{PINECONE_INDEX}' not found in available indexes!")
         except Exception as list_err:
             logger.warning(f"Could not list indexes: {str(list_err)}")
         
         # Connect to the index
-        index = pc.Index(INDEX_NAME)
+        index = pinecone_client().Index(PINECONE_INDEX)
         return index
     
     except Exception as e:
@@ -70,9 +97,10 @@ async def generate_gemini_embedding(text: str) -> List[float]:
             text = text[:max_chars]
         
         # Generate embedding using Gemini
-        result = genai_client.models.embed_content(
+        result = gemini_client().models.embed_content(
             model=EMBEDDING_MODEL,
-            contents=text
+            contents=text,
+            config=types.EmbedContentConfig(output_dimensionality=EMBEDDING_DIMENSIONS)
         )
         
         # Make sure we're returning a list of floats
@@ -128,21 +156,24 @@ async def generate_embeddings(contract_data: List[Dict[str, Any]]):
                 
                 # Generate a unique ID for this section
                 article_id = contract_url.split("/")[-2] if contract_url.split("/")[-1] == "" else contract_url.split("/")[-1]
-                vector_id = f"{article_id}_{section_name.replace(' ', '_')}"
+                # Pinecone only takes ASCII ids
+                section_id = re.sub(r"[^A-Za-z0-9.&()-]+", "_", section_name)
+                vector_id = f"{article_id}_{section_id}"
                 
                 # Add to collection
-                all_sections.append({
-                    "id": vector_id,
-                    "text": section_text,
-                    "metadata": {
-                        "contract_url": contract_url,
-                        "date": contract_date,
-                        "section": section_name,
-                        "text": section_text[:1000]  # Store a preview of the text
-                    }
-                })
-                
-                stats["total_sections"] += 1
+                for number, piece in enumerate(split_text(section_text), start=1):
+                    all_sections.append({
+                        "id": vector_id if number == 1 else f"{vector_id}_{number}",
+                        "text": piece,
+                        "metadata": {
+                            "contract_url": contract_url,
+                            "date": contract_date,
+                            "section": section_name,
+                            "text": piece[:1000]  # Store a preview of the text
+                        }
+                    })
+                    
+                    stats["total_sections"] += 1
         
         # Process all sections in batches
         for i in range(0, len(all_sections), BATCH_SIZE):
@@ -156,7 +187,9 @@ async def generate_embeddings(contract_data: List[Dict[str, Any]]):
                 for section in batch:
                     try:
                         # Generate embedding using Gemini
-                        embedding = await generate_gemini_embedding(section["text"])
+                        embedding = await generate_gemini_embedding(
+                            document_text(section["metadata"]["section"], section["text"])
+                        )
                         
                         # Add to upsert list
                         vectors_to_upsert.append({
@@ -173,13 +206,12 @@ async def generate_embeddings(contract_data: List[Dict[str, Any]]):
                 
                 # Upsert vectors to Pinecone (using a single namespace)
                 if vectors_to_upsert:
-                    # Use a single namespace for all vectors
-                    # You can use an empty string or a specific namespace name
                     index.upsert(
                         vectors=vectors_to_upsert,
-                        namespace="contracts"  # Single namespace for all contracts
+                        namespace=PINECONE_NAMESPACE,
+                        timeout=UPSERT_TIMEOUT_SECONDS
                     )
-                    logger.info(f"Upserted {len(vectors_to_upsert)} vectors to namespace 'contracts'")
+                    logger.info(f"Upserted {len(vectors_to_upsert)} vectors to namespace '{PINECONE_NAMESPACE}'")
                 
                 stats["batches_processed"] += 1
                 
@@ -210,13 +242,13 @@ async def search_with_gemini(query: str, top_k: int = 5):
         index = initialize_pinecone()
         
         # Generate embedding for the query using Gemini
-        query_embedding = await generate_gemini_embedding(query)
+        query_embedding = await generate_gemini_embedding(query_text(query))
         
         # Search in Pinecone
         search_response = index.query(
             vector=query_embedding,
             top_k=top_k,
-            namespace="contracts",  # Using the single namespace we defined
+            namespace=PINECONE_NAMESPACE,
             include_metadata=True
         )
         
@@ -289,8 +321,8 @@ async def search_with_gemini(query: str, top_k: int = 5):
             }
         ]
         
-        response = genai_client.models.generate_content(
-            model="gemini-2.0-flash",
+        response = gemini_client().models.generate_content(
+            model=ANSWER_MODEL,
             contents=prompt
         )
         
@@ -320,13 +352,13 @@ async def search_with_gemini_stream(query: str, top_k: int = 5) -> AsyncGenerato
         index = initialize_pinecone()
         
         # Generate embedding for the query using Gemini
-        query_embedding = await generate_gemini_embedding(query)
+        query_embedding = await generate_gemini_embedding(query_text(query))
         
         # Search in Pinecone
         search_response = index.query(
             vector=query_embedding,
             top_k=top_k,
-            namespace="contracts",  # Using the single namespace we defined
+            namespace=PINECONE_NAMESPACE,
             include_metadata=True
         )
         
@@ -398,8 +430,8 @@ async def search_with_gemini_stream(query: str, top_k: int = 5) -> AsyncGenerato
         ]
         
         # Use the streaming version of generate_content
-        response_stream = genai_client.models.generate_content_stream(
-            model="gemini-2.0-flash",
+        response_stream = gemini_client().models.generate_content_stream(
+            model=ANSWER_MODEL,
             contents=prompt,
             generation_config=generation_config,
             safety_settings=safety_settings

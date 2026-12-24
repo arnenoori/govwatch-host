@@ -1,12 +1,12 @@
 from fastapi import APIRouter, HTTPException, Request
 from typing import List, Dict, Any
-from datetime import datetime, timedelta
+from datetime import date, timedelta
 import requests
 import re
 from bs4 import BeautifulSoup
 import logging
 from app.services.scraper import ContractScraper, REQUEST_TIMEOUT_SECONDS
-from app.services.embeddings import generate_embeddings, search_with_gemini
+from app.services.embeddings import generate_embeddings, search_with_gemini, split_text
 from app.services.rate_limit import RateLimiter, client_address
 
 # Optional: Import your vector embedding service
@@ -26,14 +26,15 @@ MAX_QUERY_LENGTH = 500
 per_address_limit = RateLimiter(limit=10, window_seconds=60)
 total_limit = RateLimiter(limit=60, window_seconds=60)
 
-async def process_contract_embeddings():
+async def process_contract_embeddings(start_date: date | None = None, end_date: date | None = None, dry_run: bool = False):
     """
-    Process contracts and generate embeddings
+    Process contracts and generate embeddings for a range of days, by default the last week.
+    A dry run reads and splits the pages but calls neither Gemini nor Pinecone.
     """
     try:
-        # Get date range (yesterday to 7 days ago)
-        end_date = datetime.now() - timedelta(days=1)
-        start_date = end_date - timedelta(days=6)
+        # Default date range (yesterday to 7 days ago)
+        end_date = end_date or date.today() - timedelta(days=1)
+        start_date = start_date or end_date - timedelta(days=6)
         
         # Format dates for URL
         start_date_str = start_date.strftime("%Y-%m-%d")
@@ -107,6 +108,7 @@ async def process_contract_embeddings():
         
         # Process each contract
         contract_data = []
+        problems = []
         processed_count = 0
         error_count = 0
         
@@ -115,6 +117,13 @@ async def process_contract_embeddings():
                 # Scrape the contract
                 contract_info = scraper.scrape(url)
                 
+                # A page can load and still not hold a readable announcement
+                if "error" not in contract_info:
+                    if not any(text.strip() for text in contract_info["sections"].values()):
+                        problems.append(f"No contracts could be read on {url}")
+                    elif contract_info["date"] == "Unknown Date":
+                        problems.append(f"No date could be read on {url}")
+
                 # Add to our collection
                 contract_data.append({
                     "url": url,
@@ -129,8 +138,16 @@ async def process_contract_embeddings():
                 logger.error(f"Error processing contract {url}: {str(e)}")
                 error_count += 1
         
+        # No weekday goes by without an announcement, apart from a few holidays
+        days = [start_date + timedelta(days=n) for n in range((end_date - start_date).days + 1)]
+        if not contract_links and any(day.weekday() < 5 for day in days):
+            problems.append(f"No announcements were listed from {start_date_str} to {end_date_str}")
+
+        records = [piece for contract in contract_data for text in contract["sections"].values() for piece in split_text(text)]
+        embedding_stats = {"successful_embeddings": 0, "failed_embeddings": 0}
+
         # Generate and store embeddings
-        if contract_data:
+        if contract_data and not dry_run:
             try:
                 embedding_stats = await generate_embeddings(contract_data)
                 logger.info(f"Embedding stats: {embedding_stats}")
@@ -146,10 +163,15 @@ async def process_contract_embeddings():
                 "start_date": start_date_str,
                 "end_date": end_date_str
             },
+            "problems": problems,
             "stats": {
                 "total_links_found": len(contract_links),
                 "successfully_processed": processed_count,
-                "errors": error_count
+                "errors": error_count,
+                "records": len(records),
+                "characters": sum(len(text) for text in records),
+                "stored": embedding_stats["successful_embeddings"],
+                "not_stored": embedding_stats["failed_embeddings"]
             }
         }
         

@@ -9,6 +9,15 @@ load_dotenv()
 PINECONE_API_KEY = os.getenv("PINECONE_API_KEY")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 
+# Models and storage. Vectors from different embedding models cannot be compared, so a new
+# embedding model needs a new namespace and a backfill (see app/services/backfill.py).
+# Shutdown dates: https://aistudio.google.com/docs/deprecations
+EMBEDDING_MODEL = "gemini-embedding-2"
+EMBEDDING_DIMENSIONS = 768  # the size the Pinecone index was created with
+ANSWER_MODEL = "gemini-3.6-flash"
+PINECONE_INDEX = "govwatch"
+PINECONE_NAMESPACE = "contracts-gemini-embedding-2"
+
 # Create logs directory if it doesn't exist
 os.makedirs("logs", exist_ok=True)
 
