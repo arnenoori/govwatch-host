@@ -54,9 +54,9 @@ The API will be available at http://localhost:8000
 ## API Endpoints
 
 - `GET /`: Welcome message
-- `POST /contracts/cron/weekly-embeddings`: Trigger weekly contract embedding generation
-- `GET /contracts/test/process-embeddings`: Test endpoint for processing embeddings
-- `POST /contracts/search`: Search contracts with a query string
+- `POST /contracts/search?query=...`: Search contracts. Questions are 3 to 500 characters, with 10 searches a minute per address and 60 a minute in total.
+
+To fetch the last week of contracts, run `poetry run python -m app.services.run_embeddings`.
 
 ## Deployment
 
