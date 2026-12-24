@@ -4,6 +4,7 @@ import type { SearchFailure } from "@/lib/api"
 
 const MESSAGES: Record<SearchFailure, string> = {
   unreachable: "We could not reach the search server. Check your connection, then try again.",
+  tooSlow: "The search server took too long to answer. It may be awake now, so try again.",
   tooMany: "Too many searches in a short time. Wait a minute, then try again.",
   badQuestion: "Ask a question of 3 to 500 characters.",
   unavailable: "Search is not working right now. Try again in a few minutes.",
