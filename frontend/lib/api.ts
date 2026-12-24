@@ -1,4 +1,4 @@
-const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL || "https://govwatch.onrender.com").replace(/\/+$/, "")
+const API_BASE_URL = "https://govwatch.onrender.com"
 
 // The server sleeps when nobody uses it and can take well over a minute to start
 const TIMEOUT_MS = 150_000
