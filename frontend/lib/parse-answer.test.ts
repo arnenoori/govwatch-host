@@ -3,6 +3,7 @@ import { test } from "node:test"
 import { parseAnswer } from "./parse-answer.ts"
 
 const text = (value: string) => ({ type: "text", text: value })
+const numbers = (...items: [number, string][]) => ({ type: "numbers", items: items.map(([number, text]) => ({ number, text })) })
 const bullets = (...items: string[]) => ({ type: "bullets", items })
 
 test("a sentence before a list stays a sentence", () => {
@@ -23,9 +24,9 @@ test("blank lines between bullets keep one list, and indented lines stay with th
 
 test("a total, heading or number after a bullet is not part of that bullet", () => {
   assert.deepEqual(parseAnswer("1. **Navy**\n   * Boeing $5M\n2. **Army**\n   * Oshkosh $3M\nTotal: $8M\n### Options\n---\nNone"), [
-    { type: "numbers", start: 1, items: ["**Navy**"] },
+    numbers([1, "**Navy**"]),
     bullets("Boeing $5M"),
-    { type: "numbers", start: 2, items: ["**Army**"] },
+    numbers([2, "**Army**"]),
     bullets("Oshkosh $3M"),
     text("Total: $8M"),
     { type: "heading", text: "Options" },
@@ -42,4 +43,8 @@ test("table rows keep a line each", () => {
     text("| Company | Value |"),
     text("| Boeing | $5M |"),
   ])
+})
+
+test("a numbered list keeps the numbers it was given", () => {
+  assert.deepEqual(parseAnswer("1. Boeing\n   Seattle\n3. Lockheed"), [numbers([1, "Boeing Seattle"], [3, "Lockheed"])])
 })
