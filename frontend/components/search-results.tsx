@@ -2,14 +2,13 @@
 
 import { useEffect, useState } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { AlertCircle, Loader2, ExternalLink, Calendar, FileText, Tag } from "lucide-react"
+import { Loader2, ExternalLink, Calendar, FileText, Tag } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { formatInline } from "@/components/format-answer"
 
 interface SearchResultsProps {
   stream: ReadableStream<Uint8Array> | null
   isLoading: boolean
-  error: string | null
 }
 
 interface Source {
@@ -23,11 +22,10 @@ interface ParsedResult {
   sources: Source[];
 }
 
-export function SearchResults({ stream, isLoading, error }: SearchResultsProps) {
+export function SearchResults({ stream, isLoading }: SearchResultsProps) {
   const [streamedText, setStreamedText] = useState<string>("")
   const [isProcessing, setIsProcessing] = useState<boolean>(false)
   const [parsedResult, setParsedResult] = useState<ParsedResult | null>(null)
-  const [streamError, setStreamError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!stream) return
@@ -35,7 +33,6 @@ export function SearchResults({ stream, isLoading, error }: SearchResultsProps) 
     setIsProcessing(true)
     setStreamedText("")
     setParsedResult(null)
-    setStreamError(null)
 
     const reader = stream.getReader()
     const decoder = new TextDecoder()
@@ -60,7 +57,6 @@ export function SearchResults({ stream, isLoading, error }: SearchResultsProps) 
         }
       } catch (error) {
         console.error("Error reading stream:", error)
-        setStreamError(`Error reading stream: ${error instanceof Error ? error.message : String(error)}`)
         setIsProcessing(false)
       }
     }
@@ -134,24 +130,6 @@ export function SearchResults({ stream, isLoading, error }: SearchResultsProps) 
         })}
       </div>
     );
-  }
-
-  if (error || streamError) {
-    return (
-      <Card className="bg-secondary/50 border-muted rounded-2xl mt-6">
-        <CardHeader className="pb-2 flex items-center gap-2">
-          <AlertCircle className="h-5 w-5 text-red-500" />
-          <CardTitle className="text-red-500">Error</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <p className="text-red-400">{error || streamError}</p>
-          <p className="text-muted-foreground mt-2 text-sm">
-            Try refreshing the page or checking your network connection. 
-            If the problem persists, the backend service might be unavailable.
-          </p>
-        </CardContent>
-      </Card>
-    )
   }
 
   if (isLoading && !isProcessing) {
