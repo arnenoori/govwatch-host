@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState, useSyncExternalStore, type Ref } from "react"
-import { ButtonSearch } from "@/components/ui/button-search"
+import { Search } from "lucide-react"
 
 const TYPE_MS = 50
 const DELETE_MS = 30
@@ -62,7 +62,7 @@ export function SearchBox({ value, onChange, onSubmit, isLoading, examples, subm
         e.preventDefault()
         if (!isLoading) onSubmit()
       }}
-      className="relative flex w-full max-w-2xl items-center gap-2"
+      className="flex items-center gap-2 rounded-2xl border border-input bg-secondary p-1.5 transition-shadow focus-within:border-ring focus-within:ring-1 focus-within:ring-ring"
     >
       <input
         type="text"
@@ -72,10 +72,20 @@ export function SearchBox({ value, onChange, onSubmit, isLoading, examples, subm
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={example}
-        className="h-12 w-full min-w-0 rounded-full border border-muted bg-secondary/50 px-4 text-lg text-foreground placeholder:text-muted-foreground/70 focus:outline-none focus:ring-2 focus:ring-primary"
+        className="h-11 min-w-0 flex-1 text-ellipsis bg-transparent pl-3.5 text-base placeholder:text-muted-foreground focus:outline-none sm:text-lg"
         autoComplete="off"
       />
-      <ButtonSearch ref={submitRef} isLoading={isLoading} />
+      {/* The box around it has 16px corners and a 6px gap, so 10px keeps the curves parallel */}
+      <button
+        ref={submitRef}
+        type="submit"
+        // Not `disabled`, which would drop keyboard focus. The form ignores a second submit.
+        aria-disabled={isLoading}
+        className="flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-[10px] bg-primary font-medium text-primary-foreground transition-[transform,background-color,opacity] hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground active:scale-[0.96] aria-disabled:opacity-50 sm:px-5"
+      >
+        <Search className="h-5 w-5 sm:hidden" aria-hidden />
+        <span className="sr-only sm:not-sr-only">Search</span>
+      </button>
     </form>
   )
 }

@@ -27,6 +27,8 @@ UPSERT_TIMEOUT_SECONDS = 30
 GEMINI_TIMEOUT_MS = 30_000
 PINECONE_TIMEOUT_SECONDS = 10
 CONNECT_TIMEOUT_SECONDS = 20  # the first search also has to find the index
+# Storing months of announcements runs into Gemini's limit per minute, so wait and go on
+STORE_RETRIES = types.HttpOptions(retry_options=types.HttpRetryOptions(attempts=6, initial_delay=2, max_delay=60))
 
 # Created on first use, so a dry run and the tests need no keys
 @lru_cache
@@ -77,12 +79,13 @@ async def find_sections(query_embedding: List[float], top_k: int):
     # Finding the index has no time limit of its own, so without this a search could hang for good
     return await asyncio.wait_for(asyncio.to_thread(find), CONNECT_TIMEOUT_SECONDS)
 
-async def generate_gemini_embedding(text: str) -> List[float]:
+async def generate_gemini_embedding(text: str, http_options: types.HttpOptions | None = None) -> List[float]:
     """
     Generate an embedding for the given text using Gemini's API
     
     Args:
         text: The text to generate an embedding for
+        http_options: Overrides for this call, such as retries
         
     Returns:
         List[float]: The embedding vector
@@ -98,7 +101,7 @@ async def generate_gemini_embedding(text: str) -> List[float]:
         result = await gemini_client().aio.models.embed_content(
             model=EMBEDDING_MODEL,
             contents=text,
-            config=types.EmbedContentConfig(output_dimensionality=EMBEDDING_DIMENSIONS)
+            config=types.EmbedContentConfig(output_dimensionality=EMBEDDING_DIMENSIONS, http_options=http_options)
         )
         
         # Make sure we're returning a list of floats
@@ -186,7 +189,8 @@ async def generate_embeddings(contract_data: List[Dict[str, Any]]):
                     try:
                         # Generate embedding using Gemini
                         embedding = await generate_gemini_embedding(
-                            document_text(section["metadata"]["section"], section["text"])
+                            document_text(section["metadata"]["section"], section["text"]),
+                            STORE_RETRIES
                         )
                         
                         # Add to upsert list
@@ -242,6 +246,10 @@ async def search_with_gemini(query: str, top_k: int = 5):
         # Search in Pinecone
         search_response = await find_sections(query_embedding, top_k)
         
+        # The nearest records always come back, so none at all means the backfill has not run
+        if not search_response.matches:
+            raise RuntimeError(f"Nothing is stored in namespace '{PINECONE_NAMESPACE}'")
+
         # Extract relevant context from search results
         contexts = []
         sources = []

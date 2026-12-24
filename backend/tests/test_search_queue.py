@@ -22,7 +22,7 @@ def test_a_slow_index_does_not_hold_up_other_searches(monkeypatch):
     def query(**kwargs):
         assert kwargs["timeout"]
         together.wait()
-        return SimpleNamespace(matches=[])
+        return SimpleNamespace(matches=[SimpleNamespace(metadata={}, score=1)])
 
     fake_gemini(monkeypatch)
     monkeypatch.setattr(embeddings, "pinecone_index", lambda: SimpleNamespace(query=query))
