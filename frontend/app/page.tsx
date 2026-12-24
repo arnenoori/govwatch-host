@@ -80,8 +80,8 @@ export default function Home() {
 
   const retry = () => {
     submitRef.current?.focus()
-    setSearchValue(lastQuestion)
-    runSearch(lastQuestion)
+    // Ask what the box says now: it may have been edited since the error
+    runSearch(searchValue.trim() || lastQuestion)
   }
 
   const sourceCount = result?.sources?.length ?? 0
