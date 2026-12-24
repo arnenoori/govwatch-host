@@ -58,6 +58,13 @@ The API will be available at http://localhost:8000
 
 To fetch the last week of contracts, run `poetry run python -m app.services.run_embeddings`.
 
+To fetch a longer range, or everything again after changing the embedding model in `app/config.py`, use the backfill. Run it with `--dry-run` first: that needs no keys and shows whether the announcement site can be read. It ends with a list of any page it could not make sense of.
+
+```bash
+poetry run python -m app.services.backfill --from 2025-02-01 --dry-run
+poetry run python -m app.services.backfill --from 2025-02-01
+```
+
 ## Deployment
 
 The backend is hosted on Render.com. Deployment is automatic when changes are pushed to the main branch.

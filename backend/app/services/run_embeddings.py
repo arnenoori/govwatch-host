@@ -1,9 +1,10 @@
+"""Store the last week of contract announcements: python -m app.services.run_embeddings"""
 import asyncio
-from app.routes.contracts import process_contract_embeddings
+import sys
+from datetime import date, timedelta
 
-async def main():
-    result = await process_contract_embeddings()
-    print(f"Embedding process completed with result: {result}")
+from app.services.backfill import backfill
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    yesterday = date.today() - timedelta(days=1)
+    sys.exit(asyncio.run(backfill(yesterday - timedelta(days=6), yesterday, dry_run=False)))
