@@ -32,6 +32,7 @@ export async function searchContracts(query: string): Promise<SearchResponse> {
   if (response.status === 400 || response.status === 422) throw new SearchError("badQuestion")
   if (!response.ok) throw new SearchError("unavailable")
   const body: SearchResponse | null = await response.json().catch(() => null)
-  if (typeof body?.answer !== "string") throw new SearchError("unavailable")
-  return body
+  if (!body || typeof body !== "object") throw new SearchError("unavailable")
+  // The server sends null when the model gives no answer. The sources still help.
+  return { ...body, answer: body.answer ?? "" }
 }
