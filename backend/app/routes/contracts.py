@@ -5,7 +5,7 @@ import requests
 import re
 from bs4 import BeautifulSoup
 import logging
-from app.services.scraper import ContractScraper
+from app.services.scraper import ContractScraper, REQUEST_TIMEOUT_SECONDS
 from app.services.embeddings import generate_embeddings, search_with_gemini
 from app.services.rate_limit import RateLimiter, client_address
 
@@ -55,7 +55,7 @@ async def process_contract_embeddings():
         }
         
         # Fetch the contracts listing page
-        response = requests.get(url, headers=headers)
+        response = requests.get(url, headers=headers, timeout=REQUEST_TIMEOUT_SECONDS)
         if response.status_code != 200:
             logger.error(f"Failed to retrieve contracts listing. Status code: {response.status_code}")
             return {"status": "error", "message": f"Failed to retrieve contracts listing. Status code: {response.status_code}"}
