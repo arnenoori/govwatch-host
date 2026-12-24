@@ -1,7 +1,7 @@
 export type AnswerBlock =
   | { type: "text" | "heading"; text: string }
   | { type: "bullets"; items: string[] }
-  | { type: "numbers"; start: number; items: string[] }
+  | { type: "numbers"; items: { number: number; text: string }[] }
 
 const BULLET = /^\s*[*•-]\s+(.*)$/
 const NUMBER = /^\s*(\d{1,3})[.)]\s+(.*)$/
@@ -30,12 +30,15 @@ export function parseAnswer(answer: string): AnswerBlock[] {
       if (last?.type === "bullets") last.items.push(bullet[1])
       else blocks.push({ type: "bullets", items: [bullet[1]] })
     } else if (number) {
-      if (last?.type === "numbers") last.items.push(number[2])
-      else blocks.push({ type: "numbers", start: Number(number[1]), items: [number[2]] })
+      const item = { number: Number(number[1]), text: number[2] }
+      if (last?.type === "numbers") last.items.push(item)
+      else blocks.push({ type: "numbers", items: [item] })
     } else if (heading) {
       blocks.push({ type: "heading", text: heading[1] })
-    } else if ((last?.type === "bullets" || last?.type === "numbers") && /^\s{2,}/.test(line)) {
+    } else if (last?.type === "bullets" && /^\s{2,}/.test(line)) {
       last.items[last.items.length - 1] += " " + text
+    } else if (last?.type === "numbers" && /^\s{2,}/.test(line)) {
+      last.items[last.items.length - 1].text += " " + text
     } else if (last?.type === "text" && !afterBlank && !text.startsWith("|")) {
       last.text += " " + text
     } else {

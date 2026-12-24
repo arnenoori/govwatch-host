@@ -48,6 +48,7 @@ export default function Home() {
 
     setLastQuestion(query)
     setResult(null)
+    setWasCancelled(false)
     if (query.length < 3 || query.length > 500) {
       setError("badQuestion")
       return
@@ -58,7 +59,6 @@ export default function Home() {
     setIsLoading(true)
     setError(null)
     setIsSlow(false)
-    setWasCancelled(false)
     const slowTimer = setTimeout(() => setIsSlow(true), SLOW_AFTER_MS)
     try {
       setResult(await searchContracts(query, search))
