@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import json
 import re
@@ -23,6 +24,9 @@ logger = logging.getLogger(__name__)
 BATCH_SIZE = 20  # Smaller batch size for Gemini API
 MAX_RECORD_CHARS = 24_000  # Gemini reads 8,192 tokens at a time
 UPSERT_TIMEOUT_SECONDS = 30
+GEMINI_TIMEOUT_MS = 30_000
+PINECONE_TIMEOUT_SECONDS = 10
+CONNECT_TIMEOUT_SECONDS = 20  # the first search also has to find the index
 
 # Created on first use, so a dry run and the tests need no keys
 @lru_cache
@@ -31,7 +35,10 @@ def pinecone_client() -> Pinecone:
 
 @lru_cache
 def gemini_client() -> genai.Client:
-    return genai.Client(api_key=GEMINI_API_KEY)
+    return genai.Client(
+        api_key=GEMINI_API_KEY,
+        http_options=types.HttpOptions(timeout=GEMINI_TIMEOUT_MS)
+    )
 
 def query_text(query: str) -> str:
     """The format gemini-embedding-2 expects for a search question"""
@@ -52,32 +59,23 @@ def split_text(text: str) -> List[str]:
         text = text[cut:].strip()
     return pieces + [text] if text else pieces
 
-def initialize_pinecone():
-    """
-    Initialize Pinecone and connect to the index
-    """
-    try:
-        # Debug logging
-        logger.info(f"Initializing Pinecone with API key: {PINECONE_API_KEY[:5]}... (first 5 chars only)")
-        logger.info(f"Using index name: {PINECONE_INDEX}")
-        
-        # List available indexes
-        try:
-            indexes = pinecone_client().list_indexes()
-            logger.info(f"Available Pinecone indexes: {indexes}")
-            
-            if PINECONE_INDEX not in [idx.name for idx in indexes]:
-                logger.warning(f"Index '{PINECONE_INDEX}' not found in available indexes!")
-        except Exception as list_err:
-            logger.warning(f"Could not list indexes: {str(list_err)}")
-        
-        # Connect to the index
-        index = pinecone_client().Index(PINECONE_INDEX)
-        return index
-    
-    except Exception as e:
-        logger.error(f"Error initializing Pinecone: {str(e)}")
-        raise
+@lru_cache
+def pinecone_index():
+    """Creating this asks Pinecone for the index address, so do it once"""
+    return pinecone_client().Index(PINECONE_INDEX)
+
+async def find_sections(query_embedding: List[float], top_k: int):
+    """Pinecone's client blocks, so run it beside the event loop"""
+    def find():
+        return pinecone_index().query(
+            vector=query_embedding,
+            top_k=top_k,
+            namespace=PINECONE_NAMESPACE,
+            include_metadata=True,
+            timeout=PINECONE_TIMEOUT_SECONDS
+        )
+    # Finding the index has no time limit of its own, so without this a search could hang for good
+    return await asyncio.wait_for(asyncio.to_thread(find), CONNECT_TIMEOUT_SECONDS)
 
 async def generate_gemini_embedding(text: str) -> List[float]:
     """
@@ -97,7 +95,7 @@ async def generate_gemini_embedding(text: str) -> List[float]:
             text = text[:max_chars]
         
         # Generate embedding using Gemini
-        result = gemini_client().models.embed_content(
+        result = await gemini_client().aio.models.embed_content(
             model=EMBEDDING_MODEL,
             contents=text,
             config=types.EmbedContentConfig(output_dimensionality=EMBEDDING_DIMENSIONS)
@@ -126,7 +124,7 @@ async def generate_embeddings(contract_data: List[Dict[str, Any]]):
     """
     try:
         # Initialize Pinecone
-        index = initialize_pinecone()
+        index = pinecone_index()
         
         stats = {
             "total_contracts": len(contract_data),
@@ -238,19 +236,11 @@ async def search_with_gemini(query: str, top_k: int = 5):
         Dict: Response containing the answer and sources
     """
     try:
-        # Initialize Pinecone
-        index = initialize_pinecone()
-        
         # Generate embedding for the query using Gemini
         query_embedding = await generate_gemini_embedding(query_text(query))
         
         # Search in Pinecone
-        search_response = index.query(
-            vector=query_embedding,
-            top_k=top_k,
-            namespace=PINECONE_NAMESPACE,
-            include_metadata=True
-        )
+        search_response = await find_sections(query_embedding, top_k)
         
         # Extract relevant context from search results
         contexts = []
@@ -321,7 +311,7 @@ async def search_with_gemini(query: str, top_k: int = 5):
             }
         ]
         
-        response = gemini_client().models.generate_content(
+        response = await gemini_client().aio.models.generate_content(
             model=ANSWER_MODEL,
             contents=prompt
         )
@@ -348,19 +338,11 @@ async def search_with_gemini_stream(query: str, top_k: int = 5) -> AsyncGenerato
         AsyncGenerator: Streaming response from Gemini
     """
     try:
-        # Initialize Pinecone
-        index = initialize_pinecone()
-        
         # Generate embedding for the query using Gemini
         query_embedding = await generate_gemini_embedding(query_text(query))
         
         # Search in Pinecone
-        search_response = index.query(
-            vector=query_embedding,
-            top_k=top_k,
-            namespace=PINECONE_NAMESPACE,
-            include_metadata=True
-        )
+        search_response = await find_sections(query_embedding, top_k)
         
         # Extract relevant context from search results
         contexts = []
@@ -430,7 +412,7 @@ async def search_with_gemini_stream(query: str, top_k: int = 5) -> AsyncGenerato
         ]
         
         # Use the streaming version of generate_content
-        response_stream = gemini_client().models.generate_content_stream(
+        response_stream = await gemini_client().aio.models.generate_content_stream(
             model=ANSWER_MODEL,
             contents=prompt,
             generation_config=generation_config,
@@ -438,7 +420,7 @@ async def search_with_gemini_stream(query: str, top_k: int = 5) -> AsyncGenerato
         )
         
         # Stream the response chunks
-        for chunk in response_stream:
+        async for chunk in response_stream:
             if chunk.text:
                 yield chunk.text
     

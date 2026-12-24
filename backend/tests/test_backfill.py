@@ -33,14 +33,14 @@ def site(monkeypatch):
 def services(monkeypatch):
     calls = SimpleNamespace(embedded=[], stored=[])
 
-    def embed_content(**kwargs):
+    async def embed_content(**kwargs):
         calls.embedded.append(kwargs)
         return SimpleNamespace(embeddings=[SimpleNamespace(values=[0.1])])
 
     index = SimpleNamespace(upsert=lambda **kwargs: calls.stored.append(kwargs))
-    monkeypatch.setattr(embeddings, "initialize_pinecone", lambda: index)
+    monkeypatch.setattr(embeddings, "pinecone_index", lambda: index)
     monkeypatch.setattr(embeddings, "gemini_client",
-                        lambda: SimpleNamespace(models=SimpleNamespace(embed_content=embed_content)))
+                        lambda: SimpleNamespace(aio=SimpleNamespace(models=SimpleNamespace(embed_content=embed_content))))
     return calls
 
 
