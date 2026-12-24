@@ -17,9 +17,7 @@ export default function AboutPage() {
             </Link>
           </div>
           <nav className="flex gap-6">
-            <Link href="/">
-              <ButtonAbout label="Home" />
-            </Link>
+            <ButtonAbout href="/" label="Home" />
           </nav>
         </div>
       </header>
